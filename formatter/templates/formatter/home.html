@@ -1,0 +1,411 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>SMB - Upload Invoice</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root{
+      --border:#d1d5db;--text:#111827;--muted:#6b7280;--bg:#f5f7fb;--card:#fff;--accent:#111827;--gap:28px;
+      --previewLift:-6px;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;color:var(--text);
+      font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+      background:var(--bg) url("{% static 'formatter/bg/home.jpg' %}") center/cover no-repeat fixed;
+    }
+    .panel{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px}
+    label{display:block;font-weight:600;margin:0 0 6px}
+    input[type=text],input[type=number],select,textarea{
+      width:100%;padding:7px 11px;border:1px solid var(--border);border-radius:10px;background:#fff;font-size:14px;
+    }
+    button{padding:9px 14px;border-radius:12px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer;font-weight:600}
+    button.secondary{background:#fff;color:var(--accent);border-color:var(--border)}
+    button:disabled{opacity:.5;cursor:not-allowed}
+    .muted{color:var(--muted);font-size:12px}
+    .section-title{margin:0 0 6px 0}
+
+    /* Gate */
+    .overlay{position:fixed;inset:0;background:rgba(255,255,255,.25);z-index:0}
+    .wrap{position:relative;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;z-index:1}
+    .card{width:min(520px,92vw);background:var(--card);border:2px solid var(--border);border-radius:16px;padding:20px 18px;box-shadow:0 8px 24px rgba(0,0,0,.06)}
+    .admin-top{position:fixed;top:16px;right:16px;z-index:2;display:inline-block;padding:8px 12px;border-radius:12px;border:1px solid var(--border);background:#fff;color:var(--text);text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+    .admin-top:hover{background:#f3f4f6}
+
+    /* Topbar */
+    .topbar{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;background:#fff;border-bottom:1px solid var(--border)}
+    .topbar .meta{font-size:14px;line-height:1.2}
+    .topbar .logout{padding:8px 12px;border-radius:12px;border:1px solid var(--border);background:#fff;color:var(--text);cursor:pointer}
+    .topbar .logout:hover{background:#f3f4f6}
+
+    /* Page grid */
+    .page{padding:16px}
+    .page-grid{display:grid;grid-template-columns:2.5fr 1fr;gap:var(--gap)}
+
+    /* 3-col grid */
+    .form-card{padding:20px}
+    .form-header{margin:0 0 8px 0}
+    .form-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--gap);align-items:start}
+    .field{display:flex;flex-direction:column;gap:6px}
+
+    /* Actions row: LEFT (4 buttons) | RIGHT (Upload + hint) */
+    .actions-row{
+      grid-column:1/-1;
+      display:flex;align-items:flex-start;justify-content:space-between;gap:16px;
+      margin-top:6px;
+    }
+    .left-actions{display:flex;gap:10px;flex-wrap:nowrap;overflow-x:auto}
+    .right-upload{display:flex;flex-direction:column;align-items:flex-end;gap:6px;min-width:220px}
+    .file-hint{margin:0;text-align:right}
+
+    /* Preview full-width */
+    .preview-cell{grid-column:1/-1;align-self:start;margin-top:var(--previewLift)}
+    .preview-box{
+      width:100%;min-height:220px;max-height:none;
+      white-space:pre;overflow-x:auto;overflow-y:hidden;resize:none;
+      font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;line-height:1.4;
+    }
+
+    /* Ads */
+    .ads{display:grid;grid-template-columns:1fr;gap:var(--gap);align-content:start}
+    .ad{height:160px;display:flex;align-items:center;justify-content:center;color:#557;background:#f8fbff;border:1px dashed var(--border);border-radius:16px;text-align:center;padding:8px}
+
+    /* Responsive */
+    @media (max-width:1199px){.page-grid{grid-template-columns:1fr}}
+    @media (max-width:900px){
+      .form-grid{grid-template-columns:1fr 1fr}
+      .actions-row{flex-wrap:wrap}
+      .right-upload{align-items:flex-start}
+      .file-hint{text-align:left}
+    }
+    @media (max-width:640px){.form-grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+
+{% if not access_key %}
+  <!-- Gate -->
+  <a href="{% url 'admin_login' %}" class="admin-top">Admin Login</a>
+  <div class="overlay"></div>
+  <div class="wrap">
+    <div class="card">
+      <h2 style="margin:0 0 12px;text-align:center">Enter Access ID</h2>
+
+      <!-- Login (Terms OK होने तक disabled) -->
+      <form id="gateLoginForm" method="post" action="{% url 'access_enter' %}">
+        {% csrf_token %}
+        <div style="display:flex;flex-direction:column;gap:10px;align-items:center">
+          <input id="accessKeyInput" style="max-width:420px" type="text" name="access_key"
+                 placeholder="Paste your Access ID" required autofocus
+                 value="{{ prefill_id|default:'' }}">
+          <button id="loginBtn" type="submit" style="max-width:420px;width:100%" {% if not terms_ok %}disabled{% endif %}>
+            Login
+          </button>
+        </div>
+      </form>
+
+      <!-- Row: Terms link + (checkbox + I Agree) -->
+      <div style="display:flex;justify-content:center;gap:12px;margin-top:12px;flex-wrap:wrap">
+        <a class="btn secondary" href="{% url 'terms' %}">Terms &amp; Conditions</a>
+
+        <form id="agreeForm" method="post" action="{% url 'terms_accept' %}"
+              style="display:flex;align-items:center;gap:10px">
+          {% csrf_token %}
+          <label style="display:flex;align-items:center;gap:6px;white-space:nowrap">
+            <input id="agreeCheck" type="checkbox" name="agree" required>
+            <span>I have read Terms &amp; Conditions</span>
+          </label>
+          <!-- जिस ID के लिए agree किया, उसे सर्वर तक भेजें -->
+          <input type="hidden" id="agreeIdSnap" name="access_key_snapshot" value="">
+          <button class="btn secondary" type="submit">I Agree</button>
+        </form>
+      </div>
+
+      {% if terms_ok %}
+        <p class="muted" style="margin-top:10px;text-align:center;color:#059669">
+          ✓ Terms accepted. Login is enabled.
+        </p>
+      {% else %}
+        <p class="muted" style="margin-top:10px;text-align:center">
+          ⚠️ Please read & accept Terms to enable Login
+        </p>
+      {% endif %}
+    </div>
+  </div>
+
+  <script>
+    (function(){
+      const accessInput = document.getElementById('accessKeyInput');
+      const agreeSnap   = document.getElementById('agreeIdSnap');
+      const loginBtn    = document.getElementById('loginBtn');
+      const agreeForm   = document.getElementById('agreeForm');
+      const agreeCheck  = document.getElementById('agreeCheck');
+
+      // Snapshot: जिस ID के लिए agree किया जाएगा
+      function syncSnap(){ if (agreeSnap && accessInput) agreeSnap.value = accessInput.value.trim(); }
+      if (accessInput){
+        syncSnap();
+        accessInput.addEventListener('input', () => {
+          syncSnap();
+          // ID बदलते ही login दुबारा disable (server भी guard करेगा)
+          if (loginBtn) loginBtn.disabled = true;
+        });
+      }
+
+      // UX: checkbox अनचेक्ड हो तो I Agree submit न हो
+      if (agreeForm && agreeCheck){
+        agreeForm.addEventListener('submit', (e)=>{
+          if (!agreeCheck.checked){ e.preventDefault(); }
+          else { syncSnap(); }
+        });
+      }
+    })();
+  </script>
+{% else %}
+
+  <!-- App -->
+  <div class="topbar">
+    <div class="meta">
+      {% if messages %}{% for m in messages %}{% if forloop.first %}<b>{{ m.tags|title }}:</b> {{ m }} |{% endif %}{% endfor %}{% endif %}
+      Access: <b>{{ access_key.key }}</b> | Status: {{ access_key.status }} | Valid till: {{ access_key.valid_until }}
+    </div>
+    <form method="post" action="{% url 'access_logout' %}">{% csrf_token %}<button type="submit" class="logout">Logout</button></form>
+  </div>
+
+  <div class="page">
+    <div class="page-grid">
+      <!-- Left: form -->
+      <div class="panel form-card">
+        <h2 class="form-header">E-misral 2 Uploadable Text File Generator</h2>
+
+        <form id="mainForm" method="post" enctype="multipart/form-data">
+          {% csrf_token %}
+          <input type="hidden" name="action" id="actionField" value="">
+          <input type="file" id="fileInput" name="excel_file" accept=".xlsx" style="display:none">
+
+          <div class="form-grid">
+            <!-- Row 1 -->
+            <div class="field"><label>INVOICE NUMBER *</label><input type="text" name="invoice_number" value="{{ form.invoice_number|default:'' }}" required></div>
+            <div class="field">
+              <label>PAYMENT TYPE *</label>
+              <select name="payment_type" required>
+  <option value="" {% if not form.payment_type %}selected{% endif %}>-- Select --</option>
+  <option value="Cash"           {% if form.payment_type == 'Cash' %}selected{% endif %}>Cash – Cash Payment</option>           <!-- 1 -->
+  <option value="T/T"            {% if form.payment_type == 'T/T' %}selected{% endif %}>T/T - Telex Transfer</option>           <!-- 2 -->
+  <option value="L/C"            {% if form.payment_type == 'L/C' %}selected{% endif %}>L/C – Letter of credit</option>         <!-- 3 -->
+  <option value="EP"             {% if form.payment_type == 'EP' %}selected{% endif %}>EP – Electronic Payment</option>         <!-- 4 -->
+  <option value="Other"          {% if form.payment_type == 'Other' %}selected{% endif %}>Other</option>                         <!-- 5 -->
+  <option value="Draft"          {% if form.payment_type == 'Draft' %}selected{% endif %}>Draft</option>                         <!-- 6 -->
+  <option value="Bank transfer"  {% if form.payment_type == 'Bank transfer' %}selected{% endif %}>Bank transfer</option>         <!-- 7 -->
+  <option value="DAC"            {% if form.payment_type == 'DAC' %}selected{% endif %}>DAC - (Doc against Accept)</option>     <!-- 8 -->
+  <option value="DAP"            {% if form.payment_type == 'DAP' %}selected{% endif %}>DAP - (Doc against Payment)</option>    <!-- 9 -->
+  <option value="Courier"        {% if form.payment_type == 'Courier' %}selected{% endif %}>Courier</option>                     <!-- 10 -->
+</select>
+
+            </div>
+            <div class="field"><label>FREIGHT CURRENCY CODE <span class="muted">Optional</span></label><input type="text" name="freight_currency_code" maxlength="3" style="text-transform:uppercase" value="{{ form.freight_currency_code|default:'' }}"></div>
+
+            <!-- Row 2 -->
+            <div class="field">
+              <label>INVOICE DATE *</label>
+              <input type="text" name="invoice_date" id="dateYMD"
+                     placeholder="YYYY-MM-DD" inputmode="numeric"
+                     pattern="\d{4}-\d{2}-\d{2}" title="YYYY-MM-DD"
+                     value="{{ form.invoice_date|default:'' }}">
+
+              <div class="muted">Format: <b>YYYY-MM-DD</b></div>
+            </div>
+            <div class="field">
+              <label>VALUATION METHOD *</label>
+              <select name="valuation_method" required>
+  <option value="" {% if not form.valuation_method %}selected{% endif %}>-- Select --</option>
+  <option value="Transaction"   {% if form.valuation_method == 'Transaction' %}selected{% endif %}>Transaction Value</option>  <!-- 1 -->
+  <option value="Identical"     {% if form.valuation_method == 'Identical' %}selected{% endif %}>Identical Goods</option>       <!-- 2 -->
+  <option value="Similar"       {% if form.valuation_method == 'Similar' %}selected{% endif %}>Similar Goods</option>           <!-- 3 -->
+  <option value="Computed"      {% if form.valuation_method == 'Computed' %}selected{% endif %}>Computed Value</option>         <!-- 4 -->
+  <option value="Deductive"     {% if form.valuation_method == 'Deductive' %}selected{% endif %}>Deductive Value</option>       <!-- 5 -->
+  <option value="Fallback"      {% if form.valuation_method == 'Fallback' %}selected{% endif %}>Fallback Method</option>        <!-- 6 -->
+</select>
+
+            </div>
+            <div class="field"><label>FREIGHT CHARGES <span class="muted">Optional</span></label><input type="text" name="freight_charges" value="{{ form.freight_charges|default:'' }}" placeholder="e.g. 100.000"></div>
+
+            <!-- Row 3 -->
+            <div class="field"><label>NUMBER OF PAGE IN INVOICE *</label><input type="number" name="pages_in_invoice" min="1" step="1" value="{{ form.pages_in_invoice|default:'' }}" required></div>
+            <div class="field"><label>INVOICE CURRENCY CODE *</label><input type="text" name="invoice_currency_code" maxlength="3" style="text-transform:uppercase" value="{{ form.invoice_currency_code|default:'' }}" required></div>
+            <div class="field"><label>INSURANCE CURRENCY CODE <span class="muted">Optional</span></label><input type="text" name="insurance_currency_code" maxlength="3" style="text-transform:uppercase" value="{{ form.insurance_currency_code|default:'' }}"></div>
+
+            <!-- Row 4 -->
+            <div class="field">
+              <label>INVOICE TYPE *</label>
+              <select name="invoice_type" required>
+  <option value="" {% if not form.invoice_type %}selected{% endif %}>-- Select --</option>
+  <option value="Commercial"    {% if form.invoice_type == 'Commercial' %}selected{% endif %}>Commercial Invoice</option>  <!-- 1 -->
+  <option value="Invoice"       {% if form.invoice_type == 'Invoice' %}selected{% endif %}>Invoice</option>                <!-- 2 -->
+  <option value="Pro Forma"     {% if form.invoice_type == 'Pro Forma' %}selected{% endif %}>Pro Forma Invoice</option>    <!-- 3 -->
+  <option value="Sales"         {% if form.invoice_type == 'Sales' %}selected{% endif %}>Sales Invoice</option>            <!-- 4 -->
+  <option value="Trade"         {% if form.invoice_type == 'Trade' %}selected{% endif %}>Trade Invoice</option>            <!-- 5 -->
+  <option value="Other"         {% if form.invoice_type == 'Other' %}selected{% endif %}>Other</option>                    <!-- 6 -->
+  <option value="Delivery"      {% if form.invoice_type == 'Delivery' %}selected{% endif %}>Delivery Invoice</option>      <!-- 7 -->
+</select>
+
+            </div>
+            <div class="field"><label>INVOICE VALUE *</label><input type="text" name="invoice_value" value="{{ form.invoice_value|default:'' }}" placeholder="e.g. 12345.678" required></div>
+            <div class="field">
+              <label>BUYER'S NAME <span class="muted">Optional</span></label>
+              <input type="text" name="buyer_name" value="{{ form.buyer_name|default:'' }}">
+            </div>
+<!-- Row 5 (ADD): Seller, Incoterm, Insurance Charges -->
+<div class="field">
+  <label>SELLER NAME *</label>
+  <input type="text" name="seller_name"
+         value="{{ form.seller_name|default:'' }}" required>
+</div>
+
+<div class="field">
+  <label>INCO TERM CODE *</label>
+  <select name="inco_term_code" required>
+    <option value="" {% if not form.inco_term_code %}selected{% endif %}>-- Select --</option>
+    <option value="FOB" {% if form.inco_term_code == 'FOB' %}selected{% endif %}>FOB</option>
+    <option value="CIF" {% if form.inco_term_code == 'CIF' %}selected{% endif %}>CIF</option>
+    <option value="CFR" {% if form.inco_term_code == 'CFR' %}selected{% endif %}>CFR</option>
+    <option value="EXW" {% if form.inco_term_code == 'EXW' %}selected{% endif %}>EXW</option>
+    <option value="FCA" {% if form.inco_term_code == 'FCA' %}selected{% endif %}>FCA</option>
+    <option value="DAP" {% if form.inco_term_code == 'DAP' %}selected{% endif %}>DAP</option>
+    <option value="DDP" {% if form.inco_term_code == 'DDP' %}selected{% endif %}>DDP</option>
+    <option value="CIP" {% if form.inco_term_code == 'CIP' %}selected{% endif %}>CIP</option>
+  </select>
+</div>
+
+<div class="field">
+  <label>INSURANCE CHARGES <span class="muted">Optional</span></label>
+  <input type="text" name="insurance_charges"
+         value="{{ form.insurance_charges|default:'' }}" placeholder="e.g. 50.000">
+</div>
+
+            <!-- ONE-LINE actions (left: 4; right: upload + hint) -->
+            <div class="actions-row">
+              <div class="left-actions">
+                <button type="submit" name="action" value="preview" id="btnGenerate" {% if not has_upload %}disabled{% endif %}>GENERATE REPORT</button>
+                <button type="submit" name="action" value="download" id="btnDownload" formnovalidate {% if not preview_available %}disabled{% endif %}>DOWNLOAD</button>
+                <button type="button" id="btnCopy" class="secondary">Copy</button>
+                <button type="button" id="btnReset" class="secondary">RESET</button>
+              </div>
+              <div class="right-upload">
+                <button type="button" id="btnUpload">UPLOAD FILE</button>
+                <div class="muted file-hint" id="fileHint">
+                  {% if has_upload %}<b>Uploaded:</b> {{ uploaded_name }} — ready to Generate Report.
+                  {% else %}<b>No file uploaded.</b> Click <i>UPLOAD FILE</i> and select your .xlsx.{% endif %}
+                </div>
+              </div>
+            </div>
+
+            <!-- Preview full-width -->
+            <div class="preview-cell">
+              <h3 class="section-title">Preview</h3>
+              <textarea id="previewBox" class="preview-box" readonly wrap="off"
+                placeholder="Click GENERATE REPORT to view preview...">{% if preview_text %}{{ preview_text }}{% endif %}</textarea>
+            </div>
+          </div><!-- /form-grid -->
+        </form>
+      </div>
+
+      <!-- Right: ads -->
+      <div class="ads">
+        <div class="ad">21 — Advertisement Placeholder</div>
+        <div class="ad">22 — Advertisement Placeholder</div>
+        <div class="ad">23 — Advertisement Placeholder</div>
+        <div class="ad">24 — Advertisement Placeholder</div>
+      </div>
+    </div>
+  </div>
+{% endif %}
+
+<script>
+  // Elements
+  const form=document.getElementById('mainForm');
+  const fileInput=document.getElementById('fileInput');
+  const btnUpload=document.getElementById('btnUpload');
+  const btnGenerate=document.getElementById('btnGenerate');
+  const btnDownload=document.getElementById('btnDownload');
+  const btnCopy=document.getElementById('btnCopy');
+  const btnReset=document.getElementById('btnReset');
+  const fileHint=document.getElementById('fileHint');
+  const previewBox=document.getElementById('previewBox');
+  const actionField=document.getElementById('actionField');
+  const dateYMD=document.getElementById('dateYMD');
+
+  // Upload → auto POST action=upload
+  if(btnUpload && fileInput){
+    btnUpload.addEventListener('click', (e)=>{ e.preventDefault(); fileInput.click(); });
+    fileInput.addEventListener('change', ()=>{
+      if(fileInput.files && fileInput.files.length){
+        const name=fileInput.files[0].name;
+        if(fileHint) fileHint.innerHTML = "<b>Selected:</b> "+name+" — uploading...";
+        if(form){ form.noValidate = true; }
+        if(actionField){ actionField.value = "upload"; }
+        form.submit();
+      }else{
+        if(fileHint) fileHint.innerHTML = "<b>No file uploaded.</b> Click <i>UPLOAD FILE</i> and select your .xlsx.";
+        if(btnGenerate) btnGenerate.disabled=true;
+        if(btnDownload) btnDownload.disabled=true;
+      }
+    });
+  }
+
+  // Date mask YYYY/MM/DD
+  function maskYMD(raw){
+  const d = raw.replace(/\D/g,'').slice(0,8);
+  const y = d.slice(0,4), m = d.slice(4,6), day = d.slice(6,8);
+  let out = y; if(m) out += '-' + m; if(day) out += '-' + day; return out;
+}
+  if(dateYMD){
+  const init = dateYMD.value.trim();
+  if(init){
+    if(/^\d{4}[-/]\d{2}[-/]\d{2}$/.test(init)){ dateYMD.value = init.replace(/\//g,'-'); }
+    else{
+      const mdy = init.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+      if(mdy){ dateYMD.value = `${mdy[3].padStart(4,'0')}-${mdy[1].padStart(2,'0')}-${mdy[2].padStart(2,'0')}`; }
+      else{ dateYMD.value = maskYMD(init); }
+    }
+  }
+  dateYMD.addEventListener('input', ()=>{ dateYMD.value = maskYMD(dateYMD.value); });
+  if(form){ form.addEventListener('submit', ()=>{
+    const v = dateYMD.value.trim();
+    if(/^\d{4}\/\d{2}\/\d{2}$/.test(v)) dateYMD.value = v.replace(/\//g,'-');                // 2025/09/01 -> 2025-09-01
+    else if(/^\d{2}\/\d{2}\/\d{4}$/.test(v)){ const [mm,dd,yy]=v.split('/'); dateYMD.value=`${yy}-${mm}-${dd}`; }
+    else{ dateYMD.value = maskYMD(v); }
+  });}
+}
+
+
+  // Copy preview
+  if(btnCopy && previewBox){
+    btnCopy.addEventListener('click', async ()=>{
+      try{ await navigator.clipboard.writeText(previewBox.value||""); btnCopy.textContent="Copied!"; setTimeout(()=>btnCopy.textContent="Copy",1200); }
+      catch(e){ alert("Copy failed. Select and press Ctrl+C."); }
+    });
+  }
+
+  // Server-assisted RESET (confirm → POST action=reset)
+  if(btnReset){
+    btnReset.addEventListener('click', ()=>{
+      if(!confirm("Reset all fields, uploaded file and preview?")) return;
+      if(actionField){ actionField.value='reset'; }
+      if(form){ form.noValidate = true; form.submit(); }
+    });
+  }
+
+  // Auto-resize preview
+  function autoResizePreview(){
+    if(!previewBox) return;
+    previewBox.style.height='auto';
+    previewBox.style.height=(previewBox.scrollHeight+12)+'px';
+  }
+  document.addEventListener('DOMContentLoaded', autoResizePreview);
+  setTimeout(autoResizePreview, 50);
+</script>
+</body>
+</html>

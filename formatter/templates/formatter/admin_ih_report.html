@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>IH Report</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body{font-family:system-ui,Segoe UI,Arial,sans-serif;background:#f7f9fc;margin:0;color:#111827}
+    .top{display:flex;justify-content:space-between;gap:8px;padding:10px}
+    .btn{padding:8px 12px;border-radius:10px;border:1px solid #111827;background:#111827;color:#fff;cursor:pointer;font-weight:600;text-decoration:none}
+    .btn.secondary{background:#fff;color:#111827;border-color:#d1d5db}
+    .wrap{padding:12px}
+    table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e5e7eb;border-radius:14px;overflow:hidden}
+    th,td{border:1px solid #e5e7eb;padding:6px 8px;font-size:14px}
+    th{background:#f3f4f6;text-align:left}
+    .copy{padding:4px 8px;border:1px solid #d1d5db;border-radius:8px;background:#fff;cursor:pointer}
+  </style>
+</head>
+<body>
+<div class="top">
+  <a class="btn secondary" href="{% url 'admin_dashboard' %}">← Back</a>
+  <a class="btn secondary" href="{% url 'ih_report_csv' %}">Download CSV</a>
+</div>
+<div class="wrap">
+  <table>
+    <thead>
+      <tr><th style="width:180px">Time</th><th style="width:260px">Access ID</th><th>IH line</th><th style="width:90px">Copy</th></tr>
+    </thead>
+    <tbody>
+      {% for r in logs %}
+      <tr>
+        <td>{{ r.created_at }}</td>
+        <td>{{ r.access_key_str }}</td>
+        <td><pre style="white-space:pre-wrap;margin:0">{{ r.ih_line }}</pre></td>
+        <td><button class="copy" onclick="copyIH(this)">Copy</button></td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="4">No records found.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<script>
+function copyIH(btn){
+  const td = btn.closest('tr').querySelectorAll('td')[2];
+  const text = td.innerText;
+  navigator.clipboard.writeText(text).then(()=>{
+    btn.textContent = "Copied";
+    setTimeout(()=>btn.textContent="Copy", 1200);
+  });
+}
+</script>
+</body>
+</html>

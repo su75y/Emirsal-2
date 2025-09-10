@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Admin Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body{font-family:system-ui,Segoe UI,Arial,sans-serif;background:#f7f9fc;margin:0;color:#111827}
+    .top{display:flex;justify-content:flex-end;padding:10px}
+    .logout{padding:7px 12px;border-radius:12px;border:1px solid #d1d5db;background:#fff;cursor:pointer}
+    .container{padding:14px}
+    .row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:16px}
+    .card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:12px}
+    .card h3{margin:0 0 6px}
+    .btn{padding:8px 12px;border-radius:10px;border:1px solid #111827;background:#111827;color:#fff;cursor:pointer;font-weight:600;text-decoration:none}
+    .btn.secondary{background:#fff;color:#111827;border-color:#d1d5db}
+    .field{display:inline-flex;gap:8px;align-items:center}
+    table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e5e7eb;border-radius:14px;overflow:hidden}
+    th,td{border:1px solid #e5e7eb;padding:6px 8px;font-size:14px}
+    th{background:#f3f4f6;text-align:left}
+    .right{display:flex;justify-content:flex-end}
+    .xbtn{padding:4px 8px;border:1px solid #d1d5db;border-radius:8px;background:#fff;cursor:pointer}
+    .stats{font-size:13px;color:#374151}
+    .msg{margin:8px 0;color:#374151}
+    @media (max-width:1000px){.row{grid-template-columns:1fr}}
+
+    /* custom confirm modal */
+    .modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.35)}
+    .mcard{background:#fff;border-radius:12px;padding:14px;min-width:320px;border:1px solid #e5e7eb;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+    .actions{display:flex;gap:10px;justify-content:flex-end;margin-top:10px}
+    .btn.cancel{background:#fff;color:#111827;border-color:#d1d5db}
+  </style>
+</head>
+<body>
+<div class="top">
+  <form method="post" action="{% url 'admin_logout' %}">{% csrf_token %}<button class="logout">Logout</button></form>
+</div>
+<div class="container">
+  {% if messages %}{% for m in messages %}<div class="msg"><b>{{ m.tags|title }}:</b> {{ m }}</div>{% endfor %}{% endif %}
+
+  <div class="row">
+    <!-- 1) Total files generated -->
+    <div class="card">
+      <h3>Total files generated</h3>
+      <div class="stats">Access IDs: {{ stats.total }} | Active: {{ stats.active }} | Inactive: {{ stats.inactive }}</div>
+      <div style="margin-top:8px;display:flex;gap:8px">
+        <a class="btn secondary" href="{% url 'ih_report_view' %}">View Report</a>
+        <a class="btn secondary" href="{% url 'ih_report_csv' %}">Download Report</a>
+      </div>
+    </div>
+
+    <!-- 2) Create Access ID -->
+    <div class="card">
+      <h3>Create Access ID</h3>
+      <form method="post" action="{% url 'create_access_key' %}">
+        {% csrf_token %}
+        <div class="field" style="margin-bottom:8px">
+          <label>Validity</label>
+          <select name="duration">
+            <option value="1m">1 Month</option>
+            <option value="3m">3 Months</option>
+            <option value="12m">12 Months</option>
+          </select>
+        </div>
+        <div class="field" style="margin-bottom:8px">
+          <label>Access ID</label>
+          <input type="text" name="custom_key" placeholder="Enter full key" required
+                 pattern="[A-Za-z0-9#@$%!]{16,24}" title="Use A–Z a–z 0–9 #@$%! (16–24 chars)" />
+        </div>
+        <button class="btn" type="submit">Generate</button>
+      </form>
+    </div>
+
+    <!-- 3) Manage HS Master -->
+    <div class="card">
+      <h3>Manage HS Master<br/>New12DigitHSCode.xlsx</h3>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <a class="btn secondary" href="{% url 'hs_master_download' %}">Download</a>
+        <form method="post" action="{% url 'hs_master_upload' %}" enctype="multipart/form-data">
+          {% csrf_token %}
+          <input type="file" name="hsfile" accept=".xlsx" required />
+          <button class="btn" type="submit">Upload</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Access Keys table -->
+  <div class="card">
+    <h3>Access Keys (latest)</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Key</th>
+          <th>Status</th>
+          <th>Duration</th>
+          <th>Valid Until</th>
+          <th>Files</th>
+          <th>Last Used</th>
+          <th>Creator</th>
+          <th>Created</th>
+          <th>Action</th>
+          <th>Delete</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for k in keys %}
+        <tr>
+          <td>{{ k.key }}</td>
+          <td>{{ k.status }}</td>
+          <td>{{ k.duration }}</td>
+          <td>{{ k.valid_until }}</td>
+          <td>{{ k.files_generated }}</td>
+          <td>{% if k.last_generated_at %}{{ k.last_generated_at }}{% else %}None{% endif %}</td>
+          <td>{{ k.created_by }}</td>
+          <td>{{ k.created_at }}</td>
+          <td><a href="{% url 'toggle_access_key' k.id %}">Toggle</a></td>
+          <td class="right">
+            <form id="delform-{{k.id}}" method="post" action="{% url 'delete_access_key' k.id %}">
+              {% csrf_token %}
+              <!-- अब JS में Django expressions नहीं जाएँगे -->
+              <button type="button" class="xbtn" onclick="openConfirm(this)">X</button>
+            </form>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="10">No Access IDs yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Custom Confirm Modal (Cancel default focus) -->
+<div id="confirmModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="cTitle">
+  <div class="mcard">
+    <h3 id="cTitle" style="margin:0 0 6px">Delete Access ID?</h3>
+    <div id="cBody">Do you want delete this user?</div>
+    <div class="actions">
+      <button id="btnCancel" class="btn cancel" type="button" onclick="closeConfirm()">Cancel</button>
+      <button id="btnOk" class="btn" type="button" onclick="doDelete()">OK</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  var pendingForm = null;
+
+  function openConfirm(btn){
+    // बटन जिस form के अंदर है—उसी को पकड़ें
+    pendingForm = btn.closest('form');
+    var m = document.getElementById('confirmModal');
+    m.style.display = "flex";
+    // Cancel पर default focus
+    setTimeout(function(){ document.getElementById('btnCancel').focus(); }, 0);
+  }
+
+  function closeConfirm(){
+    document.getElementById('confirmModal').style.display = "none";
+    pendingForm = null;
+  }
+
+  function doDelete(){
+    if(!pendingForm) return;
+    pendingForm.submit();
+    closeConfirm();
+  }
+
+  // ESC से मोडल बंद
+  document.addEventListener('keydown', function(e){
+    if(e.key === 'Escape'){ closeConfirm(); }
+  });
+</script>
+</body>
+</html>
